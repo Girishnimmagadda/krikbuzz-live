@@ -1,0 +1,50 @@
+services:
+  - type: web
+    name: krikbuzz-live-backend
+    runtime: node
+    plan: starter
+    numInstances: 1
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: USE_PGLITE
+        value: "false"
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: CORS_ORIGIN
+        sync: false
+      - key: DEMO_MATCH_OVERS
+        value: "5"
+      - key: SIMULATOR_INTERVAL_MS
+        value: "3000"
+      - key: ADMIN_NAME
+        value: Krikbuzz Admin
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-lite-latest
+      - key: AI_COMMENTARY_MODE
+        value: smart
+      - key: AI_COMMENTARY_EVERY_N_BALLS
+        value: "6"
+      - key: AI_COMMENTARY_MIN_INTERVAL_MS
+        value: "15000"
+      - key: AI_BACKOFF_BASE_MS
+        value: "1000"
+      - key: AI_COOLDOWN_ON_429_MS
+        value: "30000"

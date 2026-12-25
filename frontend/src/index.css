@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #060c18;
+    color: #f1f5f9;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  :focus-visible {
+    outline: 2px solid #10b981;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-navy-900 border border-navy-700/80 rounded-2xl shadow-lg shadow-black/20;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-pitch-500 px-4 py-2.5 text-sm font-semibold text-navy-950 transition hover:bg-pitch-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-navy-600 bg-navy-800 px-4 py-2.5 text-sm font-medium text-slate-100 transition hover:border-pitch-500/60 hover:bg-navy-700 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .input-field {
+    @apply w-full rounded-xl border border-navy-600 bg-navy-950 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 transition focus:border-pitch-500 focus:outline-none focus:ring-2 focus:ring-pitch-500/25;
+  }
+}

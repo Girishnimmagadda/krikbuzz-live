@@ -1,0 +1,14 @@
+process.env.NODE_ENV = 'test';
+process.env.USE_PGLITE = 'true';
+process.env.JWT_SECRET = 'test-secret-key-for-krikbuzz-live-unit-tests';
+process.env.ADMIN_NAME = 'Test Admin';
+process.env.ADMIN_EMAIL = 'admin@test.krikbuzz.live';
+process.env.ADMIN_PASSWORD = 'AdminPassword123!';
+process.env.DEMO_MATCH_OVERS = '5';
+process.env.SIMULATOR_INTERVAL_MS = '3000';
+process.env.GEMINI_API_KEY = '';
+process.env.AI_COMMENTARY_MODE = 'smart';
+process.env.AI_COMMENTARY_EVERY_N_BALLS = '1';
+process.env.AI_COMMENTARY_MIN_INTERVAL_MS = '0';
+process.env.AI_BACKOFF_BASE_MS = '20';
+process.env.AI_COOLDOWN_ON_429_MS = '500';
