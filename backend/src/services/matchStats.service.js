@@ -424,6 +424,42 @@ function answerFallback(question, questionType, stats, conversationContext = [],
     };
   }
 
+  // Best bowler — explain subjectivity, mention bowling legends, and separate live demo match stats
+  if (/(best\s+bowler|greatest\s+bowler|top\s+bowler)/.test(q)) {
+    const generalPart =
+      'Who is the "best bowler" in cricket is subjective — it depends on format, conditions, and pace vs spin. In general cricket, widely admired legends include Muttiah Muralitharan, Shane Warne, Wasim Akram, Glenn McGrath, Dale Steyn, and modern stars like Jasprit Bumrah and Pat Cummins.';
+    const topBowl = stats.bowlers[0];
+    const cited = ['General Cricket (subjective)'];
+    let liveSection = 'Live demo match stats: No deliveries have been bowled yet in this match.';
+    if (topBowl && (topBowl.wickets > 0 || topBowl.overs !== '0.0')) {
+      liveSection = `Live demo match stats (separate from general opinion): Leading bowler is ${topBowl.bowler} (${topBowl.wickets}/${topBowl.runsConceded} in ${topBowl.overs} overs).`;
+      cited.push(`Live — ${topBowl.bowler}: ${topBowl.wickets}/${topBowl.runsConceded}`);
+    }
+    return {
+      answer: `${generalPart}\n\n${liveSection}`,
+      status: 'fallback',
+      refused: false,
+      isPrediction: false,
+      citedStats: cited,
+      source: 'db_grounded_fallback',
+    };
+  }
+
+  // Current run rate
+  if (/(current\s+run\s*rate|\bcrr\b|run\s*rate)/.test(q) && !/(required|\brrr\b|target)/.test(q)) {
+    return {
+      answer: `Current run rate (CRR) for ${currentInn.battingTeam} is ${currentInn.runRate} runs per over (${currentInn.runs}/${currentInn.wickets} in ${currentInn.overs} overs).`,
+      status: 'fallback',
+      refused: false,
+      isPrediction: false,
+      citedStats: [
+        `CRR: ${currentInn.runRate}`,
+        `${currentInn.battingTeam}: ${currentInn.runs}/${currentInn.wickets} (${currentInn.overs})`,
+      ],
+      source: 'db_grounded_fallback',
+    };
+  }
+
   // Best player — explain subjectivity, give general cricket context, and clearly separate live demo match stats
   if (/(best\s+player|player\s+of\s+the\s+match|mvp|star\s+player)/.test(q)) {
     const generalPart =
@@ -791,23 +827,33 @@ async function askMatch(matchId, question, { userId, parentQuestionId = null } =
       modelUsed: null,
       errorMessage: null,
     };
-  } else if (
-    questionType === 'general' &&
-    geminiService.getGeminiRuntimeStats().commentaryCooldownActive &&
-    cricketKnowledge.lookupCricketFaq(question.trim()).matched
-  ) {
-    // Short-circuit: when Gemini is ALREADY in HTTP 429 cooldown, serve verified FAQ fallback
-    // immediately without calling Gemini again or wasting quota/latency!
-    const faq = cricketKnowledge.lookupCricketFaq(question.trim());
+  } else if (geminiService.getGeminiRuntimeStats().commentaryCooldownActive) {
+    // Short-circuit ALL question types while Gemini is already in HTTP 429 cooldown:
+    // serves verified FAQ / live PostgreSQL stats / honest unavailable immediately
+    // with ZERO repeated doomed Gemini API calls or backoff delays!
+    const fb = answerFallback(
+      question.trim(),
+      questionType,
+      verifiedStats,
+      conversationContext,
+      {
+        status: 429,
+        reason: 'http_429',
+        error: 'Gemini API rate limit reached (HTTP 429). Serving while in cooldown.',
+      }
+    );
     answerRecord = {
-      answer: faq.answer,
-      status: 'fallback',
-      refused: false,
-      isPrediction: false,
-      citedStats: [faq.topic],
-      source: 'cricket_faq_fallback',
+      answer: fb.answer,
+      status: fb.status,
+      refused: fb.refused,
+      isPrediction: fb.isPrediction,
+      citedStats: fb.citedStats,
+      source: fb.source,
       modelUsed: null,
-      errorMessage: 'Served from Cricket FAQ while Gemini is in HTTP 429 cooldown.',
+      errorMessage:
+        fb.source === 'cricket_faq_fallback'
+          ? 'Served from Cricket FAQ while Gemini is in HTTP 429 cooldown.'
+          : fb.errorMessage || 'Skipped Gemini call during HTTP 429 cooldown.',
     };
   } else {
     // 2. Call Gemini API (HIGH priority — preempts optional commentary; cached & deduplicated)

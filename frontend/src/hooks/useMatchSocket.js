@@ -24,8 +24,10 @@ function mergeBallsSorted(existing, incomingList) {
  * - Native browser WebSocket streaming (WS /ws?matchId=:id&since=:seq&token=...) when authenticated
  * - Guaranteed duplicate-free, ascending-seq reconnect replay preserving lastSeqRef
  */
-export function useMatchSocket(matchId = 'demo') {
+export function useMatchSocket(matchId = 'demo', options = {}) {
   const { token, isAuthenticated } = useAuth();
+  const onChatMessageRef = useRef(options.onChatMessage);
+  onChatMessageRef.current = options.onChatMessage;
 
   const [match, setMatch] = useState(null);
   const [balls, setBalls] = useState([]);
@@ -164,6 +166,9 @@ export function useMatchSocket(matchId = 'demo') {
       }
 
       if (msg.type === 'chat' && msg.message) {
+        if (typeof onChatMessageRef.current === 'function') {
+          onChatMessageRef.current(msg.message);
+        }
         setLatestChatMessage(msg.message);
         return;
       }

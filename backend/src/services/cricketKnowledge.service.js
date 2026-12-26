@@ -69,7 +69,10 @@ function isGreeting(rawText) {
 const CRICKET_FAQ_ENTRIES = [
   {
     id: 'what_is_cricket',
-    patterns: [/\b(what is cricket|explain cricket|about cricket|how is cricket played|cricket basics|tell me about cricket)\b/i],
+    patterns: [
+      /^\s*(?:what is cricket|explain cricket|about cricket|tell me about cricket)(?:\s+basics|\s+sport|\s+game)?[.?!]*$/i,
+      /\b(how is cricket played|cricket basics)\b/i,
+    ],
     answer:
       'Cricket is a bat-and-ball sport played between two teams of 11 players on an oval field with a 22-yard pitch in the center. One team bats to score runs while the other bowls and fields to take wickets and restrict runs. The team with the most runs wins.',
     topic: 'Cricket Basics',
@@ -210,8 +213,22 @@ const CRICKET_FAQ_ENTRIES = [
     id: 'best_batsman',
     patterns: [/\b(best batsman|greatest batsman|who is the best batsman|top batsman in the world|goat)\b/i],
     answer:
-      'Fans debate cricket\'s greatest batsman across eras! Legends widely discussed include Don Bradman (highest Test average), Sachin Tendulkar (most international runs & 100 centuries), Virat Kohli (modern ODI/chase icon), and Rohit Sharma (white-ball power hitter). For the live match top scorer here, ask "Who scored the most runs?".',
-    topic: 'Cricket Legends',
+      'Who is the greatest batsman is subjective and depends on format and era! Widely admired legends include Don Bradman (highest Test average), Sachin Tendulkar (most international runs & 100 centuries), Virat Kohli (modern ODI/chase icon), and Rohit Sharma (white-ball power hitter). For the live match top scorer here, ask "Who scored the most runs?".',
+    topic: 'Cricket Legends (Subjective)',
+  },
+  {
+    id: 'best_bowler',
+    patterns: [/\b(best bowler|greatest bowler|who is the best bowler|top bowler in the world)\b/i],
+    answer:
+      'Choosing the "best bowler" is subjective — it depends on format, pitch conditions, and role (pace vs spin). All-time greats include Muttiah Muralitharan and Shane Warne (spin), Wasim Akram, Glenn McGrath, and Dale Steyn (pace), while modern standouts include Jasprit Bumrah and Pat Cummins. For this live match, ask about the current leading bowler!',
+    topic: 'Bowling Legends (Subjective)',
+  },
+  {
+    id: 'biggest_fan',
+    patterns: [/\b(biggest fan|who is your biggest fan|are you a fan|who do you support)\b/i],
+    answer:
+      'Cricket itself is the real winner here — I cheer for great shots, fiery spells, and nail-biting finishes! Every fan in this chat counts as a top supporter.',
+    topic: 'Fan Banter',
   },
   {
     id: 'favourite_player',
@@ -221,10 +238,38 @@ const CRICKET_FAQ_ENTRIES = [
     topic: 'Fan Banter',
   },
   {
-    id: 'famous_players',
-    patterns: [/\b(virat kohli|kohli|rohit sharma|ms dhoni|dhoni|sachin|jasprit bumrah|bumrah|pat cummins|cummins|travis head|glenn maxwell)\b/i],
+    id: 'player_kohli',
+    patterns: [/\b(virat kohli|kohli)\b/i],
     answer:
-      'That\'s one of cricket\'s standout names! I don\'t keep live career totals in this match database (to avoid inventing outdated numbers), so check official ICC stats for career records — or ask about the live match score and players right here!',
+      'Virat Kohli is an iconic Indian top-order batter celebrated for chasing totals under pressure, sharp fitness, and prolific scoring across Tests, ODIs, and T20Is. I don\'t store live career totals here (to avoid inventing outdated numbers), so check official ICC stats for exact career figures — or ask about the live demo match score!',
+    topic: 'Virat Kohli',
+  },
+  {
+    id: 'player_rohit',
+    patterns: [/\b(rohit sharma|rohit)\b/i],
+    answer:
+      'Rohit Sharma is an Indian opening batter known as the "Hitman" for effortless six-hitting and big scores in limited-overs cricket. Check official ICC stats for up-to-date career totals — or ask about the live match right here!',
+    topic: 'Rohit Sharma',
+  },
+  {
+    id: 'player_dhoni',
+    patterns: [/\b(ms dhoni|dhoni)\b/i],
+    answer:
+      'MS Dhoni is a legendary Indian wicketkeeper-batter and former captain, famous for calm match finishing and leading India to major ICC trophies. Check official ICC stats for career numbers — or ask about our live match!',
+    topic: 'MS Dhoni',
+  },
+  {
+    id: 'player_sachin',
+    patterns: [/\b(sachin)\b/i],
+    answer:
+      'Sachin Tendulkar ("The Master Blaster") is one of cricket\'s greatest batters, holding iconic international records including 100 international centuries. For live demo match stats, ask "What is the current score?".',
+    topic: 'Sachin Tendulkar',
+  },
+  {
+    id: 'famous_players',
+    patterns: [/\b(jasprit bumrah|bumrah|pat cummins|cummins|travis head|glenn maxwell)\b/i],
+    answer:
+      'That\'s one of cricket\'s standout modern players! I don\'t keep live career totals in this match database (to avoid inventing outdated numbers), so check official ICC stats for career records — or ask about the live match score and players right here!',
     topic: 'Players',
   },
   {
@@ -255,7 +300,7 @@ const CRICKET_FAQ_ENTRIES = [
  */
 function isCricketTopic(rawText) {
   const n = normalizeText(rawText);
-  return /\b(cricket|match|ball|bat|batsman|bowler|wicket|over|run|runs|score|six|four|lbw|wide|no[- ]ball|bye|extra|inning|innings|stump|pitch|umpire|crease|captain|team|india|australia|england|ipl|world cup|t20|odi|test|ashes|icc|bcci|player|kohli|rohit|dhoni|sachin|bumrah|cummins|maxwell|head|drs|dls|powerplay|yorker|bouncer|googly|duck|century|fifty|hat[- ]trick|super over|tournament|record|free hit)\b/i.test(
+  return /\b(cricket|match|ball|bat|batting|batter|batsman|bowler|bowling|wicket|over|run|runs|score|run rate|crr|rrr|chasing|target|striker|crease|six|four|lbw|wide|no[- ]ball|bye|extra|inning|innings|stump|pitch|umpire|captain|team|india|australia|england|ipl|world cup|t20|odi|test|ashes|icc|bcci|player|kohli|rohit|dhoni|sachin|bumrah|cummins|maxwell|head|drs|dls|powerplay|yorker|bouncer|googly|duck|century|fifty|hat[- ]trick|super over|tournament|record|free hit)\b/i.test(
     n
   );
 }

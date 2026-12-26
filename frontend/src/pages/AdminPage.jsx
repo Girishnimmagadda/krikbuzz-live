@@ -207,7 +207,7 @@ export default function AdminPage() {
                   </span>
                 </div>
                 <p className="text-sm font-medium text-white">{q.question}</p>
-                <p className="text-xs text-slate-300">{q.answer}</p>
+                <p className="text-xs text-slate-300 whitespace-pre-line">{q.answer}</p>
               </div>
             ))}
           </div>

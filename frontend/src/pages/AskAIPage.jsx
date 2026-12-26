@@ -44,8 +44,8 @@ export default function AskAIPage() {
     try {
       const res = await api.get('/api/matches/demo/ask/history?limit=50');
       setHistory((res.data.history || []).reverse());
-    } catch {
-      // ignore initial history load error
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not load previous Q&A history.'));
     } finally {
       setLoadingHistory(false);
     }
@@ -114,12 +114,12 @@ export default function AskAIPage() {
       >
         <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
         {item.source === 'gemini_grounded'
-          ? 'Gemini Grounded'
+          ? 'Gemini AI · Live DB'
           : item.source === 'gemini_general'
-          ? 'Gemini General'
+          ? 'Gemini AI'
           : item.source === 'cricket_faq_fallback'
-          ? 'Cricket FAQ (Fallback)'
-          : 'DB Verified (Fallback)'}
+          ? 'Cricket FAQ Fallback'
+          : 'Live DB'}
       </span>
     );
   }

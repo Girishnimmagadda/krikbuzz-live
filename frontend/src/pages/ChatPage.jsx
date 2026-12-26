@@ -14,9 +14,17 @@ import { useAuth } from '../context/AuthContext';
 import { useMatchSocket } from '../hooks/useMatchSocket';
 import { ScoreboardSkeleton } from '../components/Skeleton';
 
+function mergeMessages(existing, incoming) {
+  const byId = new Map();
+  for (const m of existing) byId.set(m.id, m);
+  for (const m of incoming) byId.set(m.id, m);
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+  );
+}
+
 export default function ChatPage() {
   const { user, isAuthenticated } = useAuth();
-  const { wsStatus, latestChatMessage } = useMatchSocket('demo');
 
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -25,12 +33,22 @@ export default function ChatPage() {
   const [notice, setNotice] = useState(null); // { type: 'moderation'|'ratelimit'|'error', text }
   const bottomRef = useRef(null);
 
+  // Direct WS callback guarantees ZERO dropped messages during rapid bursts or bot replies
+  const handleIncomingChat = useCallback((incoming) => {
+    setMessages((prev) => mergeMessages(prev, [incoming]));
+  }, []);
+
+  const { wsStatus, replayInfo } = useMatchSocket('demo', {
+    onChatMessage: handleIncomingChat,
+  });
+
   const loadMessages = useCallback(async () => {
     try {
       const res = await api.get('/api/matches/demo/chat?limit=100');
-      setMessages(res.data.messages || []);
+      const loaded = res.data.messages || [];
+      setMessages((prev) => mergeMessages(prev, loaded));
     } catch {
-      // handled gracefully
+      // handled gracefully without clearing already-displayed messages
     } finally {
       setLoading(false);
     }
@@ -40,14 +58,19 @@ export default function ChatPage() {
     loadMessages();
   }, [loadMessages]);
 
-  // Append incoming WebSocket chat messages without duplicates
+  // Re-sync missed chat messages automatically whenever WebSocket reconnects & finishes replay
   useEffect(() => {
-    if (!latestChatMessage) return;
-    setMessages((prev) => {
-      if (prev.some((m) => m.id === latestChatMessage.id)) return prev;
-      return [...prev, latestChatMessage];
-    });
-  }, [latestChatMessage]);
+    if (replayInfo?.at) {
+      loadMessages();
+    }
+  }, [replayInfo, loadMessages]);
+
+  // Lightweight polling fallback strictly for unauthenticated guests
+  useEffect(() => {
+    if (isAuthenticated) return;
+    const timer = setInterval(loadMessages, 5000);
+    return () => clearInterval(timer);
+  }, [isAuthenticated, loadMessages]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -98,7 +121,9 @@ export default function ChatPage() {
           className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
             wsStatus === 'live'
               ? 'border-pitch-500/35 bg-pitch-500/15 text-pitch-400'
-              : 'border-navy-600 bg-navy-800 text-slate-300'
+              : wsStatus === 'guest'
+              ? 'border-navy-600 bg-navy-800 text-slate-300'
+              : 'border-amber-500/35 bg-amber-500/10 text-amber-300'
           }`}
         >
           {wsStatus === 'live' ? (
@@ -106,7 +131,13 @@ export default function ChatPage() {
           ) : (
             <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          {wsStatus === 'live' ? 'Live WS' : 'Standard Mode'}
+          {wsStatus === 'live'
+            ? 'Live WS'
+            : wsStatus === 'guest'
+            ? 'REST Live Sync'
+            : wsStatus === 'replaying'
+            ? 'Syncing Chat...'
+            : 'Reconnecting...'}
         </span>
       </div>
 
@@ -169,7 +200,7 @@ export default function ChatPage() {
                   </span>
                 </div>
                 <div
-                  className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+                  className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-line ${
                     mine
                       ? 'bg-pitch-500 text-navy-950 font-medium rounded-tr-sm'
                       : isBot

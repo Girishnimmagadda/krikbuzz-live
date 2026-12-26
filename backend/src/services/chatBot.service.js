@@ -79,13 +79,15 @@ function shouldBotReply(messageText) {
         normalized
       ));
   const mentionsBot = /\b(krikbuzz|bot|aarav|assistant)\b/i.test(normalized);
+  const isFanChatBanter = /\b(biggest fan|who do you support|favourite|favorite)\b/i.test(normalized);
 
-  // Only reply to greetings, explicit bot mentions, or actual cricket questions (avoid spamming fan cheers!)
+  // Only reply to greetings, explicit bot mentions, or actual cricket questions/banter (avoid spamming fan cheers!)
   if (
     mentionsBot ||
     (isDirectQuestion &&
-      (cricketKnowledge.isCricketTopic(raw) ||
-        /\b(score|captain|batsman|bowler|most runs|top scorer|best player|favourite|six|four|lbw|wide|no ball|cricket)\b/i.test(
+      (isFanChatBanter ||
+        cricketKnowledge.isCricketTopic(raw) ||
+        /\b(score|captain|batsman|bowler|most runs|top scorer|best player|best bowler|favourite|six|four|lbw|wide|no ball|cricket)\b/i.test(
           normalized
         )))
   ) {
@@ -111,7 +113,7 @@ async function buildBotReply(matchId, fanMessage, intent) {
 
   // 1. Check live match questions FIRST using verified PostgreSQL stats (never invents stats!)
   const isLiveStatQuery =
-    /\b(current score|live score|score|runs|wickets|overs|run rate|crr|rrr|target|extras|wides|no ball|last ball|last five|last 5|last over|most runs|top scorer|best player|who is batting|who is bowling|is india playing well|is australia playing well)\b/i.test(
+    /\b(current score|live score|score|runs|wickets|overs|run rate|crr|rrr|target|extras|wides|no ball|last ball|last five|last 5|last over|most runs|top scorer|best player|best bowler|who is batting|who is bowling|is india playing well|is australia playing well)\b/i.test(
       normalized
     ) && !/\b(what is a|what is an|explain|rule|what is cricket|captain of india|best batsman|favourite)\b/i.test(normalized);
 
@@ -119,7 +121,30 @@ async function buildBotReply(matchId, fanMessage, intent) {
     const stats = await matchStatsService.getVerifiedMatchStats(matchId);
     const inn = stats.innings.find((i) => i.inningsNo === stats.match.currentInningsNo) || stats.innings[0];
 
-    if (/(most runs|top scorer|best player)/.test(normalized)) {
+    if (/(best bowler)/.test(normalized)) {
+      const topBowl = stats.bowlers[0];
+      const liveText =
+        topBowl && (topBowl.wickets > 0 || topBowl.overs !== '0.0')
+          ? ` In this live match, ${topBowl.bowler} leads with ${topBowl.wickets}/${topBowl.runsConceded} (${topBowl.overs} ov).`
+          : '';
+      return {
+        text: `Best bowler is subjective — legends include Muralitharan, Warne, Wasim Akram, McGrath, Steyn, and modern stars like Jasprit Bumrah & Pat Cummins.${liveText}`,
+        source: topBowl && (topBowl.wickets > 0 || topBowl.overs !== '0.0') ? 'db_grounded' : 'cricket_faq_fallback',
+      };
+    }
+
+    if (/(best player)/.test(normalized)) {
+      const topBat = stats.batters[0];
+      const liveText = topBat
+        ? ` In this live match, ${topBat.batter} leads with ${topBat.runs} runs (${topBat.ballsFaced} balls).`
+        : '';
+      return {
+        text: `Best player is subjective across formats (Bradman, Sachin, Kohli, Dhoni, Bumrah).${liveText}`,
+        source: topBat ? 'db_grounded' : 'cricket_faq_fallback',
+      };
+    }
+
+    if (/(most runs|top scorer)/.test(normalized)) {
       const topBat = stats.batters[0];
       if (!topBat) {
         return {

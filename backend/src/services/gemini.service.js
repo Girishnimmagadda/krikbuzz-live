@@ -389,6 +389,11 @@ async function handlePostCommitCommentary(ball, _match, emitEvent) {
 }
 
 async function moderateTextWithGemini(text) {
+  // Fast skip when Gemini is in HTTP 429 cooldown so chat stays instant (local filter still runs!)
+  if (Date.now() < commentaryCooldownUntil) {
+    return null;
+  }
+
   const normalized = String(text || '').trim().toLowerCase();
   const prompt = [
     'You are a strict sports fan-chat safety moderator.',
