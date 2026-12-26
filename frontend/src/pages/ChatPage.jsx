@@ -123,17 +123,42 @@ export default function ChatPage() {
           )}
 
           {messages.map((msg) => {
-            const mine = user?.id === msg.userId;
+            const mine = user?.id === msg.userId && msg.senderType !== 'bot';
+            const isBot = msg.senderType === 'bot' || msg.userRole === 'bot';
+            const sourceBadge =
+              msg.answerSource === 'db_grounded'
+                ? 'Live DB'
+                : msg.answerSource === 'cricket_faq_fallback'
+                ? 'Cricket FAQ'
+                : msg.answerSource === 'gemini_general'
+                ? 'Gemini AI'
+                : msg.answerSource === 'gemini_unavailable'
+                ? 'AI Busy'
+                : msg.answerSource === 'greeting'
+                ? 'Welcome'
+                : null;
             return (
               <div
                 key={msg.id}
                 className={`flex flex-col ${mine ? 'items-end' : 'items-start'} animate-fadeIn`}
               >
                 <div className="mb-1 flex items-center gap-2 text-[11px] text-slate-400 px-1">
-                  <span className="font-semibold text-slate-200">{msg.userName}</span>
+                  <span className={`font-semibold ${isBot ? 'text-sky-300' : 'text-slate-200'}`}>
+                    {msg.userName}
+                  </span>
                   {msg.userRole === 'admin' && (
                     <span className="rounded bg-pitch-500/20 px-1.5 py-0.2 text-[10px] font-bold uppercase text-pitch-300">
                       Admin
+                    </span>
+                  )}
+                  {isBot && (
+                    <span className="rounded bg-sky-500/20 px-1.5 py-0.2 text-[10px] font-bold uppercase text-sky-300">
+                      Assistant
+                    </span>
+                  )}
+                  {isBot && sourceBadge && (
+                    <span className="rounded border border-navy-600 bg-navy-900 px-1.5 py-0.2 text-[10px] font-medium text-slate-300">
+                      {sourceBadge}
                     </span>
                   )}
                   <span>
@@ -147,6 +172,8 @@ export default function ChatPage() {
                   className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                     mine
                       ? 'bg-pitch-500 text-navy-950 font-medium rounded-tr-sm'
+                      : isBot
+                      ? 'bg-sky-950/50 text-sky-100 border border-sky-500/35 rounded-tl-sm'
                       : 'bg-navy-800 text-slate-100 border border-navy-700 rounded-tl-sm'
                   }`}
                 >

@@ -3,6 +3,7 @@ const db = require('../db');
 const HttpError = require('../utils/httpError');
 const { moderateMessage } = require('./moderation.service');
 const simulatorService = require('./simulator.service');
+const { maybeReplyToFanMessage } = require('./chatBot.service');
 
 const RATE_LIMIT_MAX = 5;
 const RATE_LIMIT_WINDOW_MS = 10_000;
@@ -34,12 +35,16 @@ function resetRateLimitsForTest() {
 }
 
 function serializeMessage(row) {
+  const senderType = row.sender_type || 'fan';
   return {
     id: row.id,
     matchId: row.match_id,
     userId: row.user_id,
     userName: row.user_name,
-    userRole: row.user_role,
+    userRole: senderType === 'bot' ? 'bot' : row.user_role,
+    senderType,
+    replyToId: row.reply_to_id || null,
+    answerSource: row.answer_source || null,
     message: row.message,
     moderationStatus: row.moderation_status,
     createdAt: row.created_at,
@@ -55,7 +60,7 @@ async function listApprovedMessages(matchId, limit = 100) {
   const safeLimit = Math.min(200, Math.max(1, Number(limit) || 100));
   const res = await db.query(
     `SELECT c.id, c.match_id, c.user_id, u.name AS user_name, u.role AS user_role,
-            c.message, c.moderation_status, c.created_at
+            c.message, c.moderation_status, c.sender_type, c.reply_to_id, c.answer_source, c.created_at
      FROM chat_messages c
      INNER JOIN users u ON u.id = c.user_id
      WHERE c.match_id = $1 AND c.moderation_status = 'approved'
@@ -87,8 +92,9 @@ async function postChatMessage({ matchId, user, message }) {
 
   if (verdict.blocked) {
     await db.query(
-      `INSERT INTO chat_messages (id, match_id, user_id, message, moderation_status, moderation_reason)
-       VALUES ($1, $2, $3, $4, 'blocked', $5)`,
+      `INSERT INTO chat_messages (
+         id, match_id, user_id, message, moderation_status, moderation_reason, sender_type
+       ) VALUES ($1, $2, $3, $4, 'blocked', $5, 'fan')`,
       [messageId, matchId, user.id, cleanMessage, verdict.reason]
     );
     throw new HttpError(422, 'Message blocked by moderation.', {
@@ -97,11 +103,11 @@ async function postChatMessage({ matchId, user, message }) {
     });
   }
 
-  // 3. Persist approved message and broadcast via WebSocket
+  // 3. Persist approved message and broadcast via WebSocket IMMEDIATELY
   const insertRes = await db.query(
-    `INSERT INTO chat_messages (id, match_id, user_id, message, moderation_status)
-     VALUES ($1, $2, $3, $4, 'approved')
-     RETURNING id, match_id, user_id, message, moderation_status, created_at`,
+    `INSERT INTO chat_messages (id, match_id, user_id, message, moderation_status, sender_type)
+     VALUES ($1, $2, $3, $4, 'approved', 'fan')
+     RETURNING id, match_id, user_id, message, moderation_status, sender_type, reply_to_id, answer_source, created_at`,
     [messageId, matchId, user.id, cleanMessage]
   );
 
@@ -115,6 +121,11 @@ async function postChatMessage({ matchId, user, message }) {
     type: 'chat',
     matchId,
     message: chatEventPayload,
+  });
+
+  // 4. Fire non-blocking cricket assistant reply asynchronously (greetings & cricket questions only)
+  setImmediate(() => {
+    maybeReplyToFanMessage({ matchId, fanMessageRow: chatEventPayload }).catch(() => {});
   });
 
   return chatEventPayload;

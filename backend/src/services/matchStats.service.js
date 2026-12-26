@@ -3,6 +3,7 @@ const db = require('../db');
 const HttpError = require('../utils/httpError');
 const matchService = require('./match.service');
 const geminiService = require('./gemini.service');
+const cricketKnowledge = require('./cricketKnowledge.service');
 
 // Strictly private/non-existent match facts NOT in DB (always refused honestly, never invented)
 const UNSUPPORTED_FACT_PATTERNS = [
@@ -27,10 +28,21 @@ const LIVE_MATCH_PATTERNS = [
   /\b(balls?\s+(has\s+)?(he|she|they)\s+faced|how\s+many\s+balls|his\s+strike|his\s+runs|his\s+stats|follow[- ]?up)\b/i,
 ];
 
+// Pure general cricket knowledge patterns checked before LIVE_MATCH_PATTERNS
+// so "Who is the captain of India?", "What is a six?", "What is LBW?", etc. never fall into score fallback!
+const GENERAL_CRICKET_PATTERNS = [
+  /\b(captain of (?:the )?india(?:n)?(?: cricket)?(?: team)?|india(?:n)? (?:cricket )?(?:team )?captain|team india(?:'s|s)? captain|who captains india)\b/i,
+  /\b(what is cricket|explain cricket|cricket basics|rules of cricket|cricket rules)\b/i,
+  /\b(difference between test and odi|test vs odi|odi vs test|cricket formats)\b/i,
+  /\b(what is (a |an )?(six|four|wide|no[- ]ball|lbw|over|bye|leg[- ]bye|duck|century|powerplay|drs|dls|super over|hat[- ]trick|yorker|bouncer|googly|free hit))\b/i,
+  /\b(best batsman|greatest batsman|favourite player|favorite player|best cricketer|tournaments|world record)\b/i,
+];
+
 function classifyQuestion(question, hasFollowUpContext = false) {
-  const q = String(question || '').trim();
+  const q = cricketKnowledge.normalizeText(question);
   if (UNSUPPORTED_FACT_PATTERNS.some((rx) => rx.test(q))) return 'unsupported';
   if (PREDICTION_PATTERNS.some((rx) => rx.test(q))) return 'prediction';
+  if (GENERAL_CRICKET_PATTERNS.some((rx) => rx.test(q))) return 'general';
   if (LIVE_MATCH_PATTERNS.some((rx) => rx.test(q))) return 'live_match';
   if (hasFollowUpContext && /\b(he|him|his|she|her|they|them|their|that|it)\b/i.test(q)) {
     return 'live_match';
@@ -234,10 +246,39 @@ function answerFallback(question, questionType, stats, conversationContext = [],
     stats.innings.find((i) => i.inningsNo === stats.match.currentInningsNo) || stats.innings[0];
 
   if (questionType === 'general') {
+    // First check greeting or verified general cricket FAQ fallback (NEVER pretends Gemini answered!)
+    if (cricketKnowledge.isGreeting(question)) {
+      return {
+        answer: cricketKnowledge.pickGreetingReply(),
+        status: 'fallback',
+        refused: false,
+        isPrediction: false,
+        citedStats: [],
+        source: 'cricket_faq_fallback',
+        errorMessage: aiFailure?.error || null,
+      };
+    }
+
+    const faq = cricketKnowledge.lookupCricketFaq(question);
+    if (faq.matched) {
+      return {
+        answer: faq.answer,
+        status: 'fallback',
+        refused: false,
+        isPrediction: false,
+        citedStats: [faq.topic],
+        source: 'cricket_faq_fallback',
+        errorMessage: aiFailure?.error || null,
+      };
+    }
+
     const isMissingKey = aiFailure?.reason === 'missing_api_key';
+    const isQuota429 = aiFailure?.status === 429 || aiFailure?.reason === 'http_429';
     return {
       answer: isMissingKey
-        ? 'General knowledge questions require Google Gemini API, which is not currently configured on the backend. Your question has been saved to your history.'
+        ? 'Google Gemini AI is not currently configured on the backend, so I cannot answer this open-ended question right now. Your question has been saved to your history.'
+        : isQuota429
+        ? 'Google Gemini API is temporarily unavailable due to a provider rate/quota limit (HTTP 429). Your question has been saved — try again once quota resets, or ask about the live match score, rules, LBW, formats, or players.'
         : `Google Gemini API is temporarily unavailable (${aiFailure?.error || 'request failed'}). Your question has been saved to your history — please try again shortly.`,
       status: 'unavailable',
       refused: false,
@@ -383,32 +424,36 @@ function answerFallback(question, questionType, stats, conversationContext = [],
     };
   }
 
-  // Best player in this match
+  // Best player — explain subjectivity, give general cricket context, and clearly separate live demo match stats
   if (/(best\s+player|player\s+of\s+the\s+match|mvp|star\s+player)/.test(q)) {
+    const generalPart =
+      'Who is the "best player" in cricket is subjective — it depends on format (Test, ODI, T20) and role. In general cricket, widely admired legends include Don Bradman (Tests), Sachin Tendulkar and Virat Kohli (all-format batting), MS Dhoni (captaincy & finishing), Jacques Kallis (all-rounder), and Jasprit Bumrah / Shane Warne / Muttiah Muralitharan (bowling).';
+
     const topBat = stats.batters[0];
     const topBowl = stats.bowlers[0];
-    if (!topBat && !topBowl) {
-      return {
-        answer: 'Not enough match deliveries yet to evaluate players.',
-        status: 'refused',
-        refused: true,
-        isPrediction: false,
-        citedStats: [],
-        source: 'grounded_refusal',
-      };
-    }
-    const parts = [];
-    const cited = [];
+    const liveParts = [];
+    const cited = ['General Cricket (subjective)'];
+
     if (topBat) {
-      parts.push(`Top batter so far is ${topBat.batter} with ${topBat.runs} runs off ${topBat.ballsFaced} balls (${topBat.fours}x4, ${topBat.sixes}x6).`);
-      cited.push(`${topBat.batter}: ${topBat.runs} (${topBat.ballsFaced})`);
+      liveParts.push(
+        `Top batter: ${topBat.batter} (${topBat.runs} runs off ${topBat.ballsFaced} balls, ${topBat.fours}x4, ${topBat.sixes}x6).`
+      );
+      cited.push(`Live — ${topBat.batter}: ${topBat.runs} (${topBat.ballsFaced})`);
     }
     if (topBowl && (topBowl.wickets > 0 || topBowl.overs !== '0.0')) {
-      parts.push(`Leading bowler is ${topBowl.bowler} with ${topBowl.wickets} wicket${topBowl.wickets === 1 ? '' : 's'} for ${topBowl.runsConceded} runs in ${topBowl.overs} overs.`);
-      cited.push(`${topBowl.bowler}: ${topBowl.wickets}/${topBowl.runsConceded}`);
+      liveParts.push(
+        `Leading bowler: ${topBowl.bowler} (${topBowl.wickets}/${topBowl.runsConceded} in ${topBowl.overs} overs).`
+      );
+      cited.push(`Live — ${topBowl.bowler}: ${topBowl.wickets}/${topBowl.runsConceded}`);
     }
+
+    const liveSection =
+      liveParts.length > 0
+        ? `Live demo match stats (separate from general opinion): ${liveParts.join(' ')}`
+        : 'Live demo match stats: No deliveries have been bowled yet in this match.';
+
     return {
-      answer: `Based strictly on verified deliveries in this match: ${parts.join(' ')}`,
+      answer: `${generalPart}\n\n${liveSection}`,
       status: 'fallback',
       refused: false,
       isPrediction: false,
@@ -745,6 +790,24 @@ async function askMatch(matchId, question, { userId, parentQuestionId = null } =
       source: 'grounded_refusal',
       modelUsed: null,
       errorMessage: null,
+    };
+  } else if (
+    questionType === 'general' &&
+    geminiService.getGeminiRuntimeStats().commentaryCooldownActive &&
+    cricketKnowledge.lookupCricketFaq(question.trim()).matched
+  ) {
+    // Short-circuit: when Gemini is ALREADY in HTTP 429 cooldown, serve verified FAQ fallback
+    // immediately without calling Gemini again or wasting quota/latency!
+    const faq = cricketKnowledge.lookupCricketFaq(question.trim());
+    answerRecord = {
+      answer: faq.answer,
+      status: 'fallback',
+      refused: false,
+      isPrediction: false,
+      citedStats: [faq.topic],
+      source: 'cricket_faq_fallback',
+      modelUsed: null,
+      errorMessage: 'Served from Cricket FAQ while Gemini is in HTTP 429 cooldown.',
     };
   } else {
     // 2. Call Gemini API (HIGH priority — preempts optional commentary; cached & deduplicated)

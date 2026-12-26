@@ -105,12 +105,20 @@ export default function AskAIPage() {
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-pitch-500/35 bg-pitch-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-pitch-300">
+      <span
+        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+          item.source === 'cricket_faq_fallback'
+            ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+            : 'border-pitch-500/35 bg-pitch-500/10 text-pitch-300'
+        }`}
+      >
         <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
         {item.source === 'gemini_grounded'
           ? 'Gemini Grounded'
           : item.source === 'gemini_general'
           ? 'Gemini General'
+          : item.source === 'cricket_faq_fallback'
+          ? 'Cricket FAQ (Fallback)'
           : 'DB Verified (Fallback)'}
       </span>
     );
@@ -249,7 +257,7 @@ export default function AskAIPage() {
                 {renderBadge(item)}
               </div>
 
-              <p className="text-sm text-slate-200 leading-relaxed">{item.answer}</p>
+              <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-line">{item.answer}</p>
 
               <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-slate-400">
                 <span className="font-mono text-pitch-400">seq #{item.snapshotSeq}</span>

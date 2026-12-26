@@ -48,3 +48,7 @@ services:
         value: "1000"
       - key: AI_COOLDOWN_ON_429_MS
         value: "30000"
+      - key: CHAT_BOT_ENABLED
+        value: "true"
+      - key: CHAT_BOT_NAME
+        value: Aarav · Krikbuzz

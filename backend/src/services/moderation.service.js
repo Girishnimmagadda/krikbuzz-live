@@ -1,4 +1,5 @@
 const { moderateTextWithGemini } = require('./gemini.service');
+const { isGreeting } = require('./cricketKnowledge.service');
 
 // Deterministic safety filter covering severe profanity, hate speech, harassment, and threats.
 // Guarantees abusive messages are blocked with HTTP 422 even if Gemini API key is unset or unavailable.
@@ -25,6 +26,11 @@ async function moderateMessage(text) {
   const localVerdict = checkLocalFilter(text);
   if (localVerdict.blocked) {
     return localVerdict;
+  }
+
+  // Fast path: skip unnecessary Gemini API call for harmless greetings (saves quota & latency)
+  if (isGreeting(text)) {
+    return { blocked: false, reason: null, source: 'greeting_allow' };
   }
 
   // Consult Gemini AI for nuanced context when API key is configured

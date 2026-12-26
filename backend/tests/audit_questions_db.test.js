@@ -176,7 +176,9 @@ describe('Final Audit — fan_questions, ai_answers, Follow-ups & 10 Custom Ques
 
     const r6 = await ask('What is cricket?');
     expect(r6.body.questionType).toBe('general');
-    expect(r6.body.status).toBe('unavailable');
+    expect(r6.body.status).toBe('fallback');
+    expect(r6.body.source).toBe('cricket_faq_fallback');
+    expect(r6.body.answer).toMatch(/bat-and-ball/i);
     expect(r6.body.errorMessage).toContain('500');
 
     const r7 = await ask('Explain artificial intelligence.');

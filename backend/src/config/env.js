@@ -98,4 +98,6 @@ module.exports = {
   aiCommentaryMinIntervalMs: Math.max(0, Number(process.env.AI_COMMENTARY_MIN_INTERVAL_MS || 15000)),
   aiBackoffBaseMs: Math.max(10, Number(process.env.AI_BACKOFF_BASE_MS || 1000)),
   aiCooldownOn429Ms: Math.max(0, Number(process.env.AI_COOLDOWN_ON_429_MS || 30000)),
+  chatBotEnabled: process.env.CHAT_BOT_ENABLED !== 'false',
+  chatBotName: (process.env.CHAT_BOT_NAME || 'Aarav · Krikbuzz').trim(),
 };
